@@ -1,0 +1,29 @@
+# ---------------------------------------------------------------------------
+#   kubectl apply -f argocd/root-app.yaml
+#
+# It watches argocd/apps/ in the Git repo and creates Applications (CNPG operator + Postgres cluster)
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cnpg-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/deviant101/cnpg-postgres.git
+    targetRevision: main
+    path: argocd/apps
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
