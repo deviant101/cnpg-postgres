@@ -1,0 +1,26 @@
+# ---------------------------------------------------------------------------
+# Helm values for the CloudNativePG operator chart.
+# Consumed by argocd/cnpg-operator-app.yaml via a multi-source Application
+# ($values/operator/values.yaml).
+#
+# Full list of options:
+#   helm show values cnpg/cloudnative-pg --version <targetRevision>
+# ---------------------------------------------------------------------------
+
+replicaCount: 1
+
+# Let the chart create/manage the CRDs. ArgoCD applies them server-side
+# (ServerSideApply is set on the Application to handle their size).
+crds:
+  create: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 200Mi
+  limits:
+    memory: 400Mi
+
+monitoring:
+  # Set to true only if you have the Prometheus Operator / PodMonitor CRD.
+  podMonitorEnabled: false
