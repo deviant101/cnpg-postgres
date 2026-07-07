@@ -1,0 +1,38 @@
+# ---------------------------------------------------------------------------
+# The actual Postgres cluster + storage + backups, from the cluster/ dir.
+#
+# sync-wave "1" => runs AFTER the operator (wave "0") so the CRDs exist.
+# SkipDryRunOnMissingResource tolerates the brief window where the Cluster
+# CRD isn't registered yet on the very first bootstrap.
+# ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: postgres-cluster
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/deviant101/cnpg-postgres.git
+    targetRevision: main
+    path: cluster
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: database
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

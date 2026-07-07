@@ -1,0 +1,127 @@
+# ---------------------------------------------------------------------------
+# The PostgreSQL cluster: 1 primary + 2 hot-standby replicas (synchronous-
+# capable), each on its own EBS volume, spread across nodes/AZs.
+#
+# Docs: https://cloudnative-pg.io/documentation/current/cluster_conf/
+# ---------------------------------------------------------------------------
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pg
+  namespace: database
+spec:
+  # 2 instances = HA on a 2-node cluster: 1 primary + 1 replica, one per node.
+  # CNPG auto-elects a primary and streams to the replica; on node loss the
+  # operator promotes the survivor. (For a 3rd instance, add a 3rd node first.)
+  instances: 2
+
+  # Pin a specific minor. Check the latest CNPG-published image tag:
+  #   https://github.com/cloudnative-pg/postgres-containers/pkgs/container/postgresql
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.4
+
+  # Rolling, minimal-downtime updates: switchover to a replica first.
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+
+  # -------------------------------------------------------------------------
+  # Storage — data and WAL on separate EBS volumes (better IO isolation).
+  # -------------------------------------------------------------------------
+  storage:
+    storageClass: ebs-gp3-postgres
+    size: 20Gi
+  walStorage:
+    storageClass: ebs-gp3-postgres
+    size: 10Gi
+
+  # -------------------------------------------------------------------------
+  # Resources — set requests == limits for memory to get Guaranteed QoS.
+  # Tune to your instance sizes.
+  # -------------------------------------------------------------------------
+  resources:
+    requests:
+      cpu: "500m"
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+
+  # -------------------------------------------------------------------------
+  # Postgres tuning. shared_buffers ~25% of memory limit is a good start.
+  # -------------------------------------------------------------------------
+  postgresql:
+    parameters:
+      max_connections: "200"
+      shared_buffers: "256MB"
+      effective_cache_size: "768MB"
+      work_mem: "8MB"
+      maintenance_work_mem: "128MB"
+      wal_compression: "on"
+      max_wal_size: "2GB"
+      min_wal_size: "512MB"
+    # No custom pg_hba: CNPG's built-in default requires a scram-sha-256
+    # password for client connections (plus its own rules for replication).
+    # Network exposure is already restricted at the Kubernetes/VPC layer.
+
+  # -------------------------------------------------------------------------
+  # Bootstrap: create an application database + user on first init.
+  # Credentials are auto-generated into secret "pg-app" (owner) unless you
+  # supply your own secret via .bootstrap.initdb.secret.
+  # -------------------------------------------------------------------------
+  bootstrap:
+    initdb:
+      database: appdb
+      owner: appuser
+      # secret:
+      #   name: pg-app-credentials   # optional: bring your own user/password
+
+  # Auto-generate + rotate the superuser secret ("pg-superuser").
+  # Set to false to disable superuser password access entirely (recommended
+  # once your app uses the app user only).
+  enableSuperuserAccess: true
+
+  # -------------------------------------------------------------------------
+  # Spread instances across nodes for real HA.
+  #
+  # 2-node cluster: "required" GUARANTEES the 2 instances land on different
+  # nodes (they fit exactly, so nothing is left Pending). This is what makes a
+  # single worker-node failure survivable.
+  #
+  # If you grow to 3+ nodes, keep "required" and bump instances to 3.
+  # -------------------------------------------------------------------------
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname   # one instance per node
+    podAntiAffinityType: required
+
+  # -------------------------------------------------------------------------
+  # Monitoring: exposes Prometheus metrics on :9187. Enable the PodMonitor
+  # only if you have the Prometheus Operator installed.
+  # -------------------------------------------------------------------------
+  monitoring:
+    enablePodMonitor: false
+
+  # -------------------------------------------------------------------------
+  # Backups to S3 (Barman Cloud). Uncomment after creating the backup secret
+  # (see 03-backup-credentials.yaml) OR configuring IRSA (see docs).
+  # -------------------------------------------------------------------------
+  # backup:
+  #   retentionPolicy: "30d"
+  #   barmanObjectStore:
+  #     destinationPath: "s3://YOUR_BUCKET/pg"
+  #     s3Credentials:
+  #       # Option A: static keys from a secret
+  #       accessKeyId:
+  #         name: pg-backup-s3
+  #         key: ACCESS_KEY_ID
+  #       secretAccessKey:
+  #         name: pg-backup-s3
+  #         key: SECRET_ACCESS_KEY
+  #       # Option B (preferred on EKS/EC2): delete the two blocks above and
+  #       # set inheritFromIAMRole: true, then attach an IAM role via IRSA /
+  #       # the node instance profile.
+  #       # inheritFromIAMRole: true
+  #     wal:
+  #       compression: gzip
+  #       maxParallel: 4
+  #     data:
+  #       compression: gzip
+  #       jobs: 2
