@@ -1,22 +1,17 @@
 # ---------------------------------------------------------------------------
 # EBS-backed StorageClass for Postgres data + WAL volumes.
-#
-#   encrypted: "true"
-#     => encrypts the volume with the account default KMS key. Set kmsKeyId to
-#        use a specific CMK.
 # ---------------------------------------------------------------------------
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
   name: ebs-gp3-postgres
   annotations:
-    # Do NOT make this the cluster-wide default unless you want it to be.
     storageclass.kubernetes.io/is-default-class: "false"
 provisioner: ebs.csi.aws.com
 parameters:
   type: gp3
-  iops: "3000"          # gp3 baseline; raise to 4000-16000 for heavy write DBs
-  throughput: "125"     # MB/s; raise up to 1000 for heavy WAL throughput
+  iops: "3000"
+  throughput: "125"
   encrypted: "true"
   # kmsKeyId: arn:aws:kms:REGION:ACCOUNT:key/xxxx  # optional specific CMK
   fsType: ext4

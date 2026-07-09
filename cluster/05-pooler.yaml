@@ -1,9 +1,6 @@
 # ---------------------------------------------------------------------------
 # PgBouncer connection pooler in front of the primary (read-write).
 #
-# Apps should connect to the pooler service "pg-pooler-rw" instead of hitting
-# Postgres directly — this caps backend connections and survives failovers.
-#
 # Docs: https://cloudnative-pg.io/documentation/current/connection_pooling/
 # ---------------------------------------------------------------------------
 apiVersion: postgresql.cnpg.io/v1
